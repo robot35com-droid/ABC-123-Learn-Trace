@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ABC 123 Learn & Trace</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Fredoka One', cursive; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; touch-action: manipulation; user-select: none; -webkit-user-select: none; overflow: hidden; }
+        .bg-gradient-sky { background: linear-gradient(180deg, #a0e9ff 0%, #a1c4fd 100%); }
+        .screen { position: absolute; inset: 0; opacity: 0; transition: opacity 0.4s ease-in-out, transform 0.4s ease-in-out; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; transform: scale(0.95); }
+        .screen.active { opacity: 1; pointer-events: auto; transform: scale(1); }
+        .screen.exiting { opacity: 0; transform: scale(1.05); }
+        @keyframes bounce { 0%, 20%, 50%, 80%, 100% { transform: translateY(0); } 40% { transform: translateY(-30px); } 60% { transform: translateY(-15px); } }
+        .bounce { animation: bounce 1s; }
+        @keyframes sparkle { 0% { transform: scale(0) rotate(0deg); opacity: 0.5; } 50% { transform: scale(1.5) rotate(180deg); opacity: 1; } 100% { transform: scale(0) rotate(360deg); opacity: 0; } }
+        .sparkle-effect { position: absolute; width: 50px; height: 50px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23FFD700'%3E%3Cpath d='M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z'/%3E%3C/svg%3E"); background-size: contain; animation: sparkle 0.6s ease-out forwards; pointer-events: none; z-index: 100; }
+        .game-card, .btn { transition: transform 0.15s, box-shadow 0.15s, border-color 0.2s; cursor: pointer; border: 4px solid transparent; }
+        .game-card:hover, .btn:hover { transform: scale(1.05); box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+        .game-card:active, .btn:active { transform: scale(0.95); }
+        .drop-zone { border: 4px dashed #cbd5e1; transition: background-color 0.2s, border-color 0.2s; }
+        .drop-zone.over { background-color: #a7f3d0; border-color: #10b981; }
+        .correct-answer { border-color: #22c55e !important; background-color: #dcfce7 !important; transform: scale(1.1); }
+        .wrong-answer { border-color: #ef4444 !important; background-color: #fee2e2 !important; animation: shake 0.5s; }
+        @keyframes shake { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(2px); } 30%, 50%, 70% { transform: translateX(-4px); } 40%, 60% { transform: translateX(4px); } }
+        .selected-item { box-shadow: 0 0 0 6px #60a5fa; transform: scale(1.1); }
+        #drawing-canvas { touch-action: none; cursor: crosshair; }
+        .placed-sticker { position: absolute; font-size: 4rem; cursor: grab; } .placed-sticker:active { cursor: grabbing; }
+        .instruction-highlight { font-weight: 900; color: #3b82f6; }
+    </style>
+</head>
+<body class="bg-gradient-sky h-screen w-screen flex items-center justify-center">
+    
+    <div id="app-container" class="relative w-full h-full max-w-lg max-h-[800px] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        
+        <div id="welcome-screen" class="screen active p-8 text-center"><h1 class="text-6xl text-yellow-500" style="text-shadow: 2px 2px 0 #fff, 4px 4px 0 #e5a10d;">ABC 123</h1><h2 class="text-4xl text-blue-500 mb-6" style="text-shadow: 2px 2px 0 #fff, 4px 4px 0 #2c7be5;">Learn & Trace</h2><button id="start-game-btn" class="btn mt-6 bg-green-500 text-white text-3xl px-12 py-4 rounded-full shadow-lg">Play</button></div>
+        <div id="continue-screen" class="screen p-8 text-center space-y-6"><h2 id="continue-message" class="text-4xl text-gray-700">Welcome Back!</h2><button id="continue-btn" class="btn bg-blue-500 text-white text-2xl w-full py-4 rounded-full shadow-lg">Continue Learning</button><button id="start-over-btn" class="btn bg-red-500 text-white text-2xl w-full py-4 rounded-full shadow-lg">Start Over</button></div>
+        <div id="name-screen" class="screen p-8 space-y-6 text-center"><h2 class="text-4xl text-gray-700">Hello! What's your name?</h2><input id="name-input" type="text" class="text-3xl text-center p-3 border-4 border-yellow-400 rounded-xl focus:outline-none" placeholder="Your Name"><button id="submit-name-btn" class="btn bg-blue-500 text-white text-2xl px-10 py-3 rounded-full shadow-lg">Let's Go!</button></div>
+        <div id="mode-screen" class="screen p-8 space-y-6"><h2 id="welcome-message" class="text-4xl text-gray-700 text-center">Let's Learn!</h2><div class="grid grid-cols-1 md:grid-cols-2 gap-6"><div id="select-abc" class="game-card flex flex-col items-center justify-center h-40 bg-red-400 text-white rounded-2xl p-4"><span class="text-5xl">ABC</span><span class="text-lg">Learn Letters</span></div><div id="select-123" class="game-card flex flex-col items-center justify-center h-40 bg-blue-400 text-white rounded-2xl p-4"><span class="text-5xl">123</span><span class="text-lg">Learn Numbers</span></div></div><div id="select-draw" class="game-card flex flex-col items-center justify-center h-40 bg-purple-400 text-white rounded-2xl p-4 w-full"><span class="text-5xl">🎨</span><span class="text-lg">Drawing & Tracing</span></div><button id="sticker-book-btn" class="btn absolute top-4 right-4 text-4xl p-2 rounded-lg shadow-md bg-yellow-400 text-white">📔</button></div>
+        <div id="game-screen" class="screen p-4 sm:p-8 relative justify-start"><div class="w-full absolute top-5 px-4"><div class="bg-gray-200 rounded-full h-4"><div id="progress-bar-inner" class="bg-green-500 h-4 rounded-full transition-all duration-300"></div></div></div><div id="question-area" class="text-center mt-16 w-full"><p id="instruction" class="text-3xl sm:text-4xl text-gray-700 mb-6 px-4 leading-snug"></p><div id="game-content-area" class="min-h-[250px] flex items-center justify-center"></div></div><div id="choices-area" class="flex flex-wrap items-center justify-center gap-4 sm:gap-8 mt-6"></div><button id="game-back-btn" class="btn absolute top-4 left-4 text-3xl p-1 rounded-full bg-white/50">⬅️</button></div>
+        <div id="reward-screen" class="screen p-8 bg-yellow-300"><h2 class="text-5xl text-white mb-6" style="text-shadow: 2px 2px 0 #c7a10d;">Great Work!</h2><p class="text-2xl text-white mb-4">You earned a new sticker!</p><div id="new-sticker-reward" class="text-8xl p-4 bg-white/50 rounded-full mb-8 bounce"></div><button id="next-level-btn" class="btn bg-blue-500 text-white text-2xl px-8 py-3 rounded-full shadow-lg">Continue</button></div>
+        <div id="all-done-screen" class="screen p-8 bg-green-400 text-center"><h2 class="text-5xl text-white mb-6" style="text-shadow: 2px 2px 0 #15803d;">Congratulations!</h2><div class="text-9xl p-4 mb-4">🏆</div><p id="all-done-message" class="text-2xl text-white mb-6"></p><button id="all-done-back-btn" class="btn bg-blue-500 text-white text-2xl px-8 py-3 rounded-full shadow-lg">Main Menu</button></div>
+        <div id="draw-select-screen" class="screen p-8 space-y-8"><h2 class="text-4xl text-gray-700">Let's Draw!</h2><div class="flex space-x-8"><div id="draw-abc" class="game-card flex flex-col items-center justify-center w-48 h-48 bg-red-400 text-white rounded-2xl p-4"><span class="text-6xl">ABC</span><span class="text-xl">Drawing Alphabets</span></div><div id="draw-123" class="game-card flex flex-col items-center justify-center w-48 h-48 bg-blue-400 text-white rounded-2xl p-4"><span class="text-6xl">123</span><span class="text-xl">Drawing Numbers</span></div></div><button id="draw-select-back-btn" class="btn absolute top-4 left-4 text-3xl p-1 rounded-full bg-white/50">⬅️</button></div>
+        <div id="drawing-screen" class="screen p-2 sm:p-4 justify-start bg-gray-100"><div class="w-full flex justify-between items-center p-2"><button id="drawing-back-btn" class="btn text-3xl p-1 rounded-full bg-white/50">⬅️</button><p id="tracing-instruction" class="text-2xl text-gray-600"></p><div><button id="clear-canvas-btn" class="btn text-3xl p-1 mr-2 rounded-full bg-white/50">🗑️</button><button id="drawing-next-btn" class="btn text-4xl p-1 rounded-full bg-green-500 text-white invisible">➡️</button></div></div><canvas id="drawing-canvas" class="bg-white rounded-xl shadow-inner w-full flex-1"></canvas></div>
+        <div id="sticker-book-screen" class="screen p-4 flex-col sm:flex-row items-start bg-blue-100"><div id="sticker-list" class="w-full sm:w-1/4 h-32 sm:h-full bg-white/70 rounded-t-lg sm:rounded-t-none sm:rounded-l-lg p-2 overflow-x-auto sm:overflow-y-auto flex sm:grid sm:grid-cols-2 gap-2"></div><div id="sticker-area" class="flex-1 h-full bg-cover bg-center rounded-b-lg sm:rounded-b-none sm:rounded-r-lg relative overflow-hidden" style="background-image: url('https://placehold.co/600x400/a7f3d0/FFFFFF?text=Your+Sticker+Land');"></div><button id="sticker-book-back-btn" class="btn absolute top-4 left-4 text-3xl bg-white/50 rounded-full p-1 z-10">⬅️</button></div>
+    </div>
+
+    <script type="module">
+        const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+        const NUMBERS = Array.from({length: 100}, (_, i) => i + 1);
+        const OBJECTS = {A:'Apple',B:'Balloon',C:'Car',D:'Dog',E:'Elephant',F:'Fish',G:'Guitar',H:'House',I:'Ice Cream',J:'Jellyfish',K:'Kite',L:'Lemon',M:'Moon',N:'Nest',O:'Orange',P:'Pizza',Q:'Queen',R:'Rocket',S:'Sun',T:'Tree',U:'Umbrella',V:'Violin',W:'Watermelon',X:'Xylophone',Y:'Yacht',Z:'Zebra'};
+        const EMOJIS = {A:'🍎',B:'🎈',C:'🚗',D:'🐶',E:'🐘',F:'🐟',G:'🎸',H:'🏠',I:'🍦',J:'🦑',K:'🪁',L:'🍋',M:'🌙',N:'🪺',O:'🍊',P:'🍕',Q:'👑',R:'🚀',S:'☀️',T:'🌳',U:'☂️',V:'🎻',W:'🍉',X:'🎼',Y:'⛵',Z:'🦓'};
+        const COUNTING_OBJECTS = [{name:'Apples',emoji:'🍎'},{name:'Bananas',emoji:'🍌'},{name:'Cars',emoji:'🚗'},{name:'Stars',emoji:'⭐'},{name:'Balloons',emoji:'🎈'},{name:'Fish',emoji:'🐟'},{name:'Soccer Balls',emoji:'⚽'},{name:'Turtles',emoji:'🐢'}];
+        const STICKERS = ['🌟', '🍎', '🎈', '🐶', '🐱', '🚀', '🚗', '🌈', '🍦', '🍕', '⚽', '🎸', '🐢', '🦖', '🦋', '⭐', '🌳', '🏠', '☀️', '🌙', '🥇', '🏆', '🏅', '🎖️', '🏵️'];
+        const PRAISE = ["Awesome!", "You're a Star!", "Amazing!", "Super Job!", "Wow!", "Incredible!", "You got it!"];
+        const DRAWING_PRAISE = ["Great drawing!", "Nice work!", "You did it!", "Beautiful!"];
+
+        const defaultState = () => ({ playerName: '', progress: { abc: 0, '123': 0, draw_abc: 0, draw_123: 0 }, unlockedStickers: [], stickerLayout: [] });
+        let state = { ...defaultState(), currentScreen: 'welcome', gameMode: null, drawingMode: null, currentQuestionInLevel: 0, LEVEL_GROUP_SIZE: 3, selectedItem: null, isAudioReady: false, };
+        const canvasState = { el: null, ctx: null, drawing: false, lastPos: null, guideChar: null, checkpoints: [], activatedCheckpoints: new Set(), CHECKPOINT_RADIUS: 20, COMPLETION_THRESHOLD: 0.85 };
+        const synth = window.speechSynthesis;
+        let sounds = {};
+        const screens = Object.fromEntries(Array.from(document.querySelectorAll('.screen')).map(el => [el.id.replace('-screen', ''), el]));
+
+        function initializeAudio() { sounds.pop = new Tone.Synth({oscillator:{type:"sine"},envelope:{attack:0.01,decay:0.1,sustain:0.1,release:0.2}}).toDestination(); sounds.correct=new Tone.Synth({oscillator:{type:"sine"},envelope:{attack:0.01,decay:0.2,sustain:0.2,release:0.2}}).toDestination(); sounds.wrong=new Tone.Synth({oscillator:{type:"sine"},envelope:{attack:0.01,decay:0.4,sustain:0.1,release:0.2}}).toDestination(); sounds.sparkle=new Tone.MembraneSynth().toDestination(); state.isAudioReady=true; }
+        async function startAudioContext() { if(Tone.context.state !== 'running') await Tone.start(); }
+        function playSound(type) { if(!state.isAudioReady||!sounds[type]) return; const note=type==='correct'?'G4':type==='wrong'?'C3':'C4'; sounds[type].triggerAttackRelease(note,"8n",Tone.now()); }
+        function speak(text) { if(synth.speaking) synth.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang='en-US'; u.rate=0.9; u.pitch=1.1; synth.speak(u); }
+        function switchScreen(screenName) { const current=screens[state.currentScreen], next=screens[screenName]; if(!next) { console.error(`Screen "${screenName}" not found!`); return; } if(current) current.classList.add('exiting'); setTimeout(() => { if(current) current.classList.remove('active', 'exiting'); if(next) next.classList.add('active'); state.currentScreen = screenName; }, 200); }
+        function saveProgress() { localStorage.setItem('abc123DefinitiveProgress', JSON.stringify({ name: state.playerName, progress: state.progress, stickers: state.unlockedStickers, layout: state.stickerLayout })); }
+        function loadProgress() { try { const s = localStorage.getItem('abc123DefinitiveProgress'); if (s) { const data = JSON.parse(s); state.playerName = data.name || ''; state.progress = data.progress || defaultState().progress; state.unlockedStickers = data.stickers || []; state.stickerLayout = data.layout || []; return true; } } catch (e) { console.error("Failed to load progress:", e); } return false; }
+        function resetProgress() { const name = state.playerName; Object.assign(state, defaultState(), { playerName: name }); saveProgress(); }
+        function createSparkles(element) { for(let i=0; i<5; i++) setTimeout(() => createSparkle(element), i * 100); }
+        function createSparkle(element) { const rect = element.getBoundingClientRect(); const containerRect = document.getElementById('app-container').getBoundingClientRect(); const sparkle = document.createElement('div'); sparkle.className = 'sparkle-effect'; sparkle.style.left = `${rect.left-containerRect.left+rect.width/2-25}px`; sparkle.style.top = `${rect.top-containerRect.top+rect.height/2-25}px`; document.getElementById('app-container').appendChild(sparkle); setTimeout(() => sparkle.remove(), 600); }
+        function selectItem(element, value) { if(state.selectedItem?.el === element) { state.selectedItem.el.classList.remove('selected-item'); state.selectedItem = null; } else { if(state.selectedItem) state.selectedItem.el.classList.remove('selected-item'); state.selectedItem = { el: element, value: value }; element.classList.add('selected-item'); }}
+
+        function setupGame(mode) { 
+            state.gameMode = mode; 
+            state.currentQuestionInLevel = 0; 
+            const curriculum = state.gameMode === 'abc' ? ALPHABET : NUMBERS;
+            if (state.progress[mode] >= curriculum.length) {
+                document.getElementById('all-done-message').textContent = `You've learned all the ${mode === 'abc' ? 'letters' : 'numbers'}!`;
+                switchScreen('all-done');
+                return;
+            }
+            nextQuestion(); 
+            switchScreen('game'); 
+        }
+        function nextQuestion() {
+            const curriculum = state.gameMode === 'abc' ? ALPHABET : NUMBERS;
+            if(state.progress[state.gameMode] + state.currentQuestionInLevel >= curriculum.length) { levelComplete(true); return; }
+            if(state.currentQuestionInLevel >= state.LEVEL_GROUP_SIZE) { levelComplete(); return; }
+            updateProgressBar();
+            document.getElementById('choices-area').innerHTML = ''; document.getElementById('game-content-area').innerHTML = '';
+            state.selectedItem = null;
+            state.gameMode === 'abc' ? generateAbcQuestion() : generate123Question();
+        }
+        function generateAbcQuestion() { const targetIndex = state.progress.abc + state.currentQuestionInLevel, targetChar = ALPHABET[targetIndex], distractors = getDistractors(ALPHABET, targetIndex), choices = [targetChar, ...distractors].sort(() => Math.random() - 0.5); Math.random() > 0.5 ? generateDragQuestion(targetChar, choices) : generateTapQuestion(targetChar, choices); }
+        function generate123Question() { const targetIndex = state.progress['123'] + state.currentQuestionInLevel, targetNum = NUMBERS[targetIndex], distractors = getDistractorsWithinRange(targetNum), choices = [targetNum, ...distractors].sort(() => Math.random() - 0.5), object = COUNTING_OBJECTS[Math.floor(Math.random() * COUNTING_OBJECTS.length)], emojiSizeClass = targetNum <= 5 ? 'text-7xl' : targetNum <= 10 ? 'text-5xl' : targetNum <= 20 ? 'text-3xl' : 'text-xl'; document.getElementById('instruction').innerHTML = `Count the <span class="instruction-highlight">${object.name}</span> and choose the correct answer.`; speak(`Count the ${object.name}`); document.getElementById('game-content-area').innerHTML = `<div class="flex flex-wrap justify-center items-center gap-2 p-4">${`<span class="${emojiSizeClass}">${object.emoji}</span>`.repeat(Math.min(targetNum, 50))}</div>`; choices.forEach(c => document.getElementById('choices-area').appendChild(createChoiceButton(c, () => (c === targetNum) ? handleCorrectAnswer(document.querySelector(`button[data-value='${c}']`)) : handleWrongAnswer(document.querySelector(`button[data-value='${c}']`))))); }
+        function generateTapQuestion(target, choices) { const objectName = OBJECTS[target]; document.getElementById('instruction').innerHTML = `Tap the letter <span class="instruction-highlight">${target}</span> for <span class="instruction-highlight">${objectName}</span>`; speak(`Tap the letter ${target}`); choices.forEach(c => document.getElementById('choices-area').appendChild(createChoiceButton(c, () => (c === target) ? handleCorrectAnswer(document.querySelector(`button[data-value='${c}']`)) : handleWrongAnswer(document.querySelector(`button[data-value='${c}']`))))); }
+        function generateDragQuestion(target, choices) { const objectName = OBJECTS[target], emoji = EMOJIS[target] || target; document.getElementById('instruction').innerHTML = `Drag the letter <span class="instruction-highlight">${target}</span> to the <span class="instruction-highlight">${objectName}</span> (${target} for ${objectName})`; speak(`Drag the letter ${target} to the ${objectName}. ${target} for ${objectName}`); choices.forEach(c => { const el = createChoiceButton(c, () => selectItem(el, c), true); el.id = `draggable-${c}`; el.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', e.target.id)); document.getElementById('choices-area').appendChild(el); }); const dropZone = document.createElement('div'); dropZone.className = 'drop-zone w-48 h-48 flex flex-col items-center justify-center rounded-2xl bg-gray-100 p-2'; dropZone.innerHTML = `<div class="text-7xl">${emoji}</div><div class="text-2xl text-gray-700">${objectName}</div>`; const handleDrop = (v) => { if (v === target) { handleCorrectAnswer(dropZone); if (state.selectedItem) { dropZone.innerHTML = ''; dropZone.appendChild(state.selectedItem.el); } } else { handleWrongAnswer(state.selectedItem?.el); } state.selectedItem = null; }; dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); }); dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over')); dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('over'); handleDrop(e.dataTransfer.getData('text/plain').replace('draggable-', '')); }); dropZone.addEventListener('click', () => { if (state.selectedItem) handleDrop(state.selectedItem.value); }); document.getElementById('game-content-area').appendChild(dropZone); }
+        function getDistractors(curriculum, targetIndex, count = 2) { let d = [], p = curriculum.slice(0, targetIndex); while(d.length < count && p.length > 0) d.push(p.splice(Math.floor(Math.random()*p.length), 1)[0]); while(d.length < count) { const r = curriculum[Math.floor(Math.random()*curriculum.length)]; if(r !== curriculum[targetIndex] && !d.includes(r)) d.push(r); } return d; }
+        function getDistractorsWithinRange(targetNum, count = 3) { const rangeSize = 10, startOfRange = Math.floor((targetNum - 1) / rangeSize) * rangeSize + 1, endOfRange = startOfRange + rangeSize - 1; let pool = []; for(let i = startOfRange; i <= endOfRange; i++) { if(i !== targetNum && i <= 100) pool.push(i); } let distractors = []; while(distractors.length < count && pool.length > 0) { distractors.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); } return distractors; }
+        function createChoiceButton(value, onClick, isDraggable = false) { const btn = document.createElement('button'); btn.className = 'game-card text-6xl w-28 h-28 flex items-center justify-center rounded-2xl shadow-lg text-white'; btn.textContent = value; btn.dataset.value = value; btn.style.backgroundColor = `hsl(${Math.random()*360}, 70%, 60%)`; btn.onclick = onClick; if(isDraggable) btn.draggable = true; return btn; }
+        function handleCorrectAnswer(element) { playSound('correct'); const praise = PRAISE[Math.floor(Math.random()*PRAISE.length)]; speak(praise); element.classList.add('correct-answer'); createSparkles(element); document.querySelectorAll('#choices-area > *, #game-content-area > *').forEach(el => el.style.pointerEvents = 'none'); setTimeout(() => { state.currentQuestionInLevel++; nextQuestion(); }, 2000); }
+        function handleWrongAnswer(element) { playSound('wrong'); speak('Oops, try again.'); if(element) { element.classList.add('wrong-answer'); setTimeout(() => element.classList.remove('wrong-answer'), 1000); } }
+        function levelComplete(isFinished = false) {
+            state.progress[state.gameMode] += state.currentQuestionInLevel;
+            saveProgress();
+            if (isFinished) {
+                playSound('sparkle');
+                speak(`Congratulations! You learned all the ${state.gameMode === 'abc' ? 'letters' : 'numbers'}!`);
+                document.getElementById('all-done-message').textContent = `You've learned all the ${state.gameMode === 'abc' ? 'letters' : 'numbers'}!`;
+                switchScreen('all-done');
+                return;
+            }
+            playSound('sparkle'); speak("Level Complete!");
+            const newSticker = STICKERS.find(s => !state.unlockedStickers.includes(s)) || STICKERS[Math.floor(Math.random()*STICKERS.length)];
+            if(newSticker && !state.unlockedStickers.includes(newSticker)) state.unlockedStickers.push(newSticker);
+            document.getElementById('new-sticker-reward').textContent = newSticker || '🎉';
+            switchScreen('reward');
+        }
+        function updateProgressBar() { document.getElementById('progress-bar-inner').style.width = `${(state.currentQuestionInLevel/state.LEVEL_GROUP_SIZE)*100}%`; }
+
+        function setupDrawing(mode) {
+            state.drawingMode = mode;
+            canvasState.el = document.getElementById('drawing-canvas');
+            canvasState.ctx = canvasState.el.getContext('2d');
+            const rect = canvasState.el.getBoundingClientRect();
+            canvasState.el.width = rect.width; canvasState.el.height = rect.height;
+            loadTraceCharacter();
+            switchScreen('drawing');
+        }
+        function loadTraceCharacter() {
+            document.getElementById('drawing-next-btn').classList.add('invisible');
+            const curriculum = state.drawingMode === 'draw_abc' ? ALPHABET : NUMBERS;
+            const index = state.progress[state.drawingMode] || 0;
+            if (index >= curriculum.length) {
+                document.getElementById('all-done-message').textContent = `You've drawn all the ${state.drawingMode === 'draw_abc' ? 'letters' : 'numbers'}!`;
+                switchScreen('all-done');
+                return;
+            }
+            canvasState.guideChar = curriculum[index];
+            let instructionText, spokenText;
+            if (state.drawingMode === 'draw_abc') { instructionText = `Drawing the Alphabets: ${canvasState.guideChar}`; spokenText = `Drawing the Alphabet ${canvasState.guideChar}`; } 
+            else { instructionText = `Drawing the Numbers: ${canvasState.guideChar}`; spokenText = `Drawing the Number ${canvasState.guideChar}`; }
+            document.getElementById('tracing-instruction').textContent = instructionText;
+            speak(spokenText);
+            drawCanvasAndCheckpoints();
+        }
+        function drawCanvasAndCheckpoints() {
+            const {ctx, el, guideChar} = canvasState;
+            ctx.clearRect(0, 0, el.width, el.height);
+            ctx.fillStyle = '#e5e7eb'; ctx.font = `bold ${el.width*0.6}px Fredoka One`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(guideChar, el.width/2, el.height/2);
+            generateCheckpoints();
+        }
+        function generateCheckpoints() {
+            const {ctx, el} = canvasState;
+            const imageData = ctx.getImageData(0, 0, el.width, el.height);
+            canvasState.checkpoints = [];
+            canvasState.activatedCheckpoints.clear();
+            const step = 20; // Check every 20 pixels
+            for (let y = 0; y < el.height; y += step) {
+                for (let x = 0; x < el.width; x += step) {
+                    const alpha = imageData.data[(y * el.width + x) * 4 + 3];
+                    if (alpha > 128) { // Is part of the character
+                        canvasState.checkpoints.push({ x, y });
+                    }
+                }
+            }
+        }
+        function handleCanvasEvents(e) {
+            e.preventDefault();
+            const pos = getCanvasPos(e);
+            switch(e.type) {
+                case 'mousedown': case 'touchstart': canvasState.drawing = true; canvasState.lastPos = pos; break;
+                case 'mouseup': case 'touchend': canvasState.drawing = false; verifyDrawing(); break;
+                case 'mousemove': case 'touchmove': if(canvasState.drawing) { drawLine(canvasState.lastPos, pos); canvasState.lastPos = pos; } break;
+            }
+        }
+        function getCanvasPos(e) { const rect = canvasState.el.getBoundingClientRect(); const touch = e.touches?.[0] || e; return { x: touch.clientX - rect.left, y: touch.clientY - rect.top }; }
+        function drawLine(from, to) {
+            const {ctx, checkpoints, activatedCheckpoints, CHECKPOINT_RADIUS} = canvasState;
+            ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y);
+            ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 20; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            ctx.stroke();
+            for (let i = 0; i < checkpoints.length; i++) {
+                if (!activatedCheckpoints.has(i)) {
+                    const checkpoint = checkpoints[i];
+                    const dist = Math.hypot(to.x - checkpoint.x, to.y - checkpoint.y);
+                    if (dist < CHECKPOINT_RADIUS) activatedCheckpoints.add(i);
+                }
+            }
+        }
+        function verifyDrawing() {
+            const { checkpoints, activatedCheckpoints, COMPLETION_THRESHOLD } = canvasState;
+            if (checkpoints.length === 0) return;
+            const completion = activatedCheckpoints.size / checkpoints.length;
+            if (completion >= COMPLETION_THRESHOLD) {
+                document.getElementById('drawing-next-btn').classList.remove('invisible');
+            } else {
+                speak("Keep tracing to finish the shape.");
+            }
+        }
+        
+        function setupStickerBook() {
+            const listEl = document.getElementById('sticker-list'), areaEl = document.getElementById('sticker-area');
+            listEl.innerHTML = ''; areaEl.innerHTML = '';
+            (state.unlockedStickers.length > 0 ? state.unlockedStickers : ['😊']).forEach(sticker => { const s = document.createElement('div'); s.className = 'text-5xl text-center cursor-grab'; s.textContent = sticker; s.draggable = true; s.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', sticker)); listEl.appendChild(s); });
+            state.stickerLayout.forEach(s => areaEl.appendChild(createPlacedSticker(s)));
+        }
+        function createPlacedSticker({sticker, id, x, y}) {
+            const el = document.createElement('div'); el.className = 'placed-sticker'; el.textContent = sticker; el.style.left = `${x}px`; el.style.top = `${y}px`; el.dataset.id = id;
+            let offset = {}, isDragging = false;
+            const startDrag = (e) => { isDragging = true; const rect = el.getBoundingClientRect(); offset = { x: (e.touches?.[0]||e).clientX - rect.left, y: (e.touches?.[0]||e).clientY - rect.top}; el.style.cursor = 'grabbing'; };
+            const drag = (e) => { if (isDragging) { e.preventDefault(); const parentRect = el.parentElement.getBoundingClientRect(); el.style.left = `${(e.touches?.[0]||e).clientX - parentRect.left - offset.x}px`; el.style.top = `${(e.touches?.[0]||e).clientY - parentRect.top - offset.y}px`; }};
+            const endDrag = () => { isDragging = false; el.style.cursor = 'grab'; const sIndex = state.stickerLayout.findIndex(i => i.id == id); if (sIndex > -1) { state.stickerLayout[sIndex].x = el.offsetLeft; state.stickerLayout[sIndex].y = el.offsetTop; saveProgress(); } };
+            el.addEventListener('mousedown', startDrag); document.addEventListener('mousemove', drag); document.addEventListener('mouseup', endDrag);
+            el.addEventListener('touchstart', startDrag); document.addEventListener('touchmove', drag); document.addEventListener('touchend', endDrag);
+            return el;
+        }
+
+        function attachEventListeners() {
+            document.getElementById('start-game-btn').onclick = async () => { await startAudioContext(); playSound('pop'); if (loadProgress() && state.playerName) { document.getElementById('continue-message').textContent = `Welcome back, ${state.playerName}!`; switchScreen('continue'); } else { switchScreen('name'); }};
+            document.getElementById('continue-btn').onclick = () => { playSound('pop'); document.getElementById('welcome-message').textContent = `Let's continue, ${state.playerName}!`; switchScreen('mode'); };
+            document.getElementById('start-over-btn').onclick = () => { playSound('pop'); const name = state.playerName; resetProgress(); state.playerName = name; saveProgress(); if (!name) { switchScreen('name'); } else { document.getElementById('welcome-message').textContent = `Let's start fresh, ${state.playerName}!`; switchScreen('mode'); }};
+            document.getElementById('submit-name-btn').onclick = () => { const name = document.getElementById('name-input').value.trim(); if (name) { playSound('pop'); state.playerName = name; saveProgress(); document.getElementById('welcome-message').textContent = `Hi, ${state.playerName}!`; switchScreen('mode'); }};
+            document.getElementById('select-abc').onclick = () => { playSound('pop'); setupGame('abc'); }; document.getElementById('select-123').onclick = () => { playSound('pop'); setupGame('123'); };
+            document.getElementById('select-draw').onclick = () => { playSound('pop'); switchScreen('draw-select'); }; document.getElementById('game-back-btn').onclick = () => { playSound('pop'); switchScreen('mode'); };
+            document.getElementById('next-level-btn').onclick = () => { playSound('pop'); setupGame(state.gameMode); };
+            document.getElementById('all-done-back-btn').onclick = () => { playSound('pop'); switchScreen('mode'); };
+            document.getElementById('draw-select-back-btn').onclick = () => { playSound('pop'); switchScreen('mode'); }; document.getElementById('draw-abc').onclick = () => { playSound('pop'); setupDrawing('draw_abc'); };
+            document.getElementById('draw-123').onclick = () => { playSound('pop'); setupDrawing('draw_123'); }; document.getElementById('drawing-back-btn').onclick = () => { playSound('pop'); switchScreen('draw-select'); };
+            document.getElementById('clear-canvas-btn').onclick = () => { playSound('pop'); drawCanvasAndCheckpoints(); };
+            document.getElementById('drawing-next-btn').onclick = () => { const praise = DRAWING_PRAISE[Math.floor(Math.random()*DRAWING_PRAISE.length)]; speak(praise); playSound('correct'); state.progress[state.drawingMode]++; saveProgress(); setTimeout(loadTraceCharacter, 1200); };
+            document.getElementById('sticker-book-btn').onclick = () => { playSound('pop'); setupStickerBook(); switchScreen('sticker-book'); };
+            document.getElementById('sticker-book-back-btn').onclick = () => { playSound('pop'); switchScreen('mode'); };
+            const canvas = document.getElementById('drawing-canvas'); ['mousedown','mousemove','mouseup','touchstart','touchmove','touchend'].forEach(evt => canvas.addEventListener(evt, handleCanvasEvents));
+            const stickerArea = document.getElementById('sticker-area'); stickerArea.addEventListener('dragover', e => e.preventDefault());
+            stickerArea.addEventListener('drop', e => { e.preventDefault(); const sticker=e.dataTransfer.getData('text/plain'); const rect=stickerArea.getBoundingClientRect(); const newSticker={sticker,id:Date.now(),x:e.clientX-rect.left,y:e.clientY-rect.top}; state.stickerLayout.push(newSticker); saveProgress(); stickerArea.appendChild(createPlacedSticker({sticker,id:newSticker.id,x:newSticker.x,y:newSticker.y})); });
+        }
+        
+        function init() {
+            switchScreen('welcome');
+            attachEventListeners();
+            initializeAudio();
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
+
